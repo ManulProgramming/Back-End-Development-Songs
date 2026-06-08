@@ -51,3 +51,64 @@ def parse_json(data):
 ######################################################################
 # INSERT CODE HERE
 ######################################################################
+@app.route("/health", methods=["GET"])
+def health():
+    return {"status":"OK"}, 200
+
+@app.route("/count", methods=["GET"])
+def count_method():
+    c = db.songs.count_documents({})
+    return {"count": c}, 200
+
+@app.route("/song", methods=["GET"])
+def songs():
+    all_songs = list(db.songs.find({}))
+    return {"songs":json.loads(json_util.dumps(all_songs))}, 200
+
+def get_song_by_id_method(id):
+    all_songs = json.loads(json_util.dumps(list(db.songs.find({"id": id}))))
+    if all_songs:
+        return all_songs[0], 200
+    return {"message": "song with id not found"}, 404
+
+@app.route("/song/<int:id>", methods=["GET"])
+def get_song_by_id(id):
+    res = get_song_by_id_method(id)
+    return res[0], res[1]
+
+@app.route("/song", methods=["POST"])
+def create_song():
+    spec_song = request.json
+    if spec_song:
+        spec_id=spec_song.get("id",-1)
+        res = get_song_by_id_method(spec_id)
+        if res[1]==404:
+            db.songs.insert_one(spec_song)
+            return {"inserted id":get_song_by_id_method(spec_id)[0].get("_id")}, 201
+        else:
+            return {"Message": f"song with id {spec_id} already present"}, 302
+    return {"message": "Invalid body"}, 400
+
+@app.route("/song/<int:id>",methods=["PUT"])
+def update_song(id):
+    spec_song = request.json
+    if spec_song:
+        res = get_song_by_id_method(id)
+        if res[1]==200:
+            db.songs.update_one({"id":id},{"$set":spec_song})
+            new_song = get_song_by_id_method(id)[0]
+            if res[0] == new_song:
+                return {"message":"song found, but nothing updated"}, 200
+            return get_song_by_id_method(id)[0], 201
+        else:
+            return {"message": "song not found"}, 404
+    return {"message": "Invalid body"}, 400
+
+@app.route("/song/<int:id>",methods=["DELETE"])
+def delete_song(id):
+    res = get_song_by_id_method(id)
+    if res[1]==200:
+        res_del=db.songs.delete_one({"id": id})
+        if res_del.deleted_count==1:
+            return "", 204
+    return {"message":"song not found"}, 404
